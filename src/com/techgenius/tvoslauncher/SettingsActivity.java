@@ -2997,6 +2997,15 @@ public class SettingsActivity extends Activity {
                         ? I18n.resourceString(SettingsActivity.this, R.string.text_not_set)
                         : I18n.resourceString(SettingsActivity.this, R.string.settings_configured_check),
                 () -> NotesCalendarWidgets.promptIcalUrlDialog(this, this::refreshAll));
+        row("\uD83D\uDCD6  " + I18n.resourceString(this, R.string.widget_bible_title)
+                        + ("es".equalsIgnoreCase(I18n.locale(this).getLanguage()) ? " (Flotante arriba)" : " (Floating top-left)"),
+                () -> BibleVerseWidget.isFloatingTopLeft(this)
+                        ? I18n.resourceString(SettingsActivity.this, R.string.status_on)
+                        : I18n.resourceString(SettingsActivity.this, R.string.status_off),
+                () -> {
+                    BibleVerseWidget.setFloatingTopLeft(this, !BibleVerseWidget.isFloatingTopLeft(this));
+                    refreshAll();
+                });
         infoNote(I18n.resourceString(SettingsActivity.this, R.string.text_displayed_when_no_app_is_focused_when_fo));
     }
 

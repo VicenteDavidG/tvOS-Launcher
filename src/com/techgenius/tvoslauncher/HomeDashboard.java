@@ -84,6 +84,9 @@ public final class HomeDashboard {
     private static final String KEY_W_NOTES = "widget_notes";
     private static final String KEY_W_CALENDAR = "widget_calendar";
     private static final String KEY_W_CLEANUP = "widget_cleanup";
+    private static final String KEY_W_NOW_PLAYING = "widget_now_playing";
+    private static final String KEY_W_COUNTDOWN = "widget_countdown";
+    private static final String KEY_W_WORLD_FX = "widget_world_fx";
     private static final String KEY_WIDGET_ORDER = "widget_order";
     private static final String KEY_ALL_DEFAULT_V2 = "widgets_all_default_v2";
 
@@ -99,11 +102,15 @@ public final class HomeDashboard {
     public static final String WIDGET_NOTES = "notes";
     public static final String WIDGET_CALENDAR = "calendar";
     public static final String WIDGET_CLEANUP = "cleanup";
+    public static final String WIDGET_NOW_PLAYING = "now_playing";
+    public static final String WIDGET_COUNTDOWN = "countdown";
+    public static final String WIDGET_WORLD_FX = "world_fx";
 
     public static final String[] DEFAULT_WIDGET_IDS = {
         WIDGET_PRAYER, WIDGET_FOOTBALL, WIDGET_RELEASES, WIDGET_WEATHER,
         WIDGET_CRICKET, WIDGET_NEWS, WIDGET_TOP_MEDIA, WIDGET_CINEMAS,
-        WIDGET_NOTES, WIDGET_CALENDAR, WIDGET_CLEANUP, WIDGET_BIBLE
+        WIDGET_NOTES, WIDGET_CALENDAR, WIDGET_CLEANUP, WIDGET_BIBLE,
+        WIDGET_NOW_PLAYING, WIDGET_COUNTDOWN, WIDGET_WORLD_FX
     };
 
     private static volatile String sMovingWidgetId = null;
@@ -360,6 +367,30 @@ public final class HomeDashboard {
         prefs(c).edit().putBoolean(KEY_W_CLEANUP, en).apply();
     }
 
+    public static boolean isWidgetNowPlayingEnabled(Context c) {
+        return prefs(c).getBoolean(KEY_W_NOW_PLAYING, true);
+    }
+
+    public static void setWidgetNowPlayingEnabled(Context c, boolean en) {
+        prefs(c).edit().putBoolean(KEY_W_NOW_PLAYING, en).apply();
+    }
+
+    public static boolean isWidgetCountdownEnabled(Context c) {
+        return prefs(c).getBoolean(KEY_W_COUNTDOWN, true);
+    }
+
+    public static void setWidgetCountdownEnabled(Context c, boolean en) {
+        prefs(c).edit().putBoolean(KEY_W_COUNTDOWN, en).apply();
+    }
+
+    public static boolean isWidgetWorldFxEnabled(Context c) {
+        return prefs(c).getBoolean(KEY_W_WORLD_FX, true);
+    }
+
+    public static void setWidgetWorldFxEnabled(Context c, boolean en) {
+        prefs(c).edit().putBoolean(KEY_W_WORLD_FX, en).apply();
+    }
+
     public static List<String> getWidgetOrder(Context c) {
         String raw = prefs(c).getString(KEY_WIDGET_ORDER, "");
         List<String> out = new ArrayList<String>();
@@ -412,6 +443,9 @@ public final class HomeDashboard {
         if (WIDGET_NOTES.equals(id)) return isWidgetNotesEnabled(c);
         if (WIDGET_CALENDAR.equals(id)) return isWidgetCalendarEnabled(c);
         if (WIDGET_CLEANUP.equals(id)) return isWidgetCleanupEnabled(c);
+        if (WIDGET_NOW_PLAYING.equals(id)) return isWidgetNowPlayingEnabled(c);
+        if (WIDGET_COUNTDOWN.equals(id)) return isWidgetCountdownEnabled(c);
+        if (WIDGET_WORLD_FX.equals(id)) return isWidgetWorldFxEnabled(c);
         return false;
     }
 
@@ -428,6 +462,9 @@ public final class HomeDashboard {
         else if (WIDGET_NOTES.equals(id)) setWidgetNotesEnabled(c, en);
         else if (WIDGET_CALENDAR.equals(id)) setWidgetCalendarEnabled(c, en);
         else if (WIDGET_CLEANUP.equals(id)) setWidgetCleanupEnabled(c, en);
+        else if (WIDGET_NOW_PLAYING.equals(id)) setWidgetNowPlayingEnabled(c, en);
+        else if (WIDGET_COUNTDOWN.equals(id)) setWidgetCountdownEnabled(c, en);
+        else if (WIDGET_WORLD_FX.equals(id)) setWidgetWorldFxEnabled(c, en);
     }
 
     public static String getWidgetTitleById(Context c, String id) {
@@ -443,6 +480,9 @@ public final class HomeDashboard {
         if (WIDGET_NOTES.equals(id)) return I18n.resourceString(c, R.string.text_dash_notes);
         if (WIDGET_CALENDAR.equals(id)) return I18n.resourceString(c, R.string.text_dash_calendar);
         if (WIDGET_CLEANUP.equals(id)) return I18n.resourceString(c, R.string.widget_cleanup_title);
+        if (WIDGET_NOW_PLAYING.equals(id)) return NowPlayingWidget.titleLabel(c);
+        if (WIDGET_COUNTDOWN.equals(id)) return CountdownWidget.titleLabel(c);
+        if (WIDGET_WORLD_FX.equals(id)) return WorldClockFxWidget.titleLabel(c);
         return id;
     }
 
@@ -459,6 +499,9 @@ public final class HomeDashboard {
         if (WIDGET_NOTES.equals(id)) return "\uD83D\uDCDD  ";
         if (WIDGET_CALENDAR.equals(id)) return "\uD83D\uDCC5  ";
         if (WIDGET_CLEANUP.equals(id)) return "\uD83E\uDDF9  ";
+        if (WIDGET_NOW_PLAYING.equals(id)) return "\uD83C\uDFB5  ";
+        if (WIDGET_COUNTDOWN.equals(id)) return "\u23F3  ";
+        if (WIDGET_WORLD_FX.equals(id)) return "\uD83C\uDF0D  ";
         return "";
     }
 
@@ -538,7 +581,10 @@ public final class HomeDashboard {
                 || isWidgetCinemasEnabled(c)
                 || isWidgetNotesEnabled(c)
                 || isWidgetCalendarEnabled(c)
-                || isWidgetCleanupEnabled(c));
+                || isWidgetCleanupEnabled(c)
+                || isWidgetNowPlayingEnabled(c)
+                || isWidgetCountdownEnabled(c)
+                || isWidgetWorldFxEnabled(c));
     }
 
     public static boolean isAnyEnabled(Context c) {
@@ -1682,8 +1728,10 @@ public final class HomeDashboard {
 
     private static View createWidgetCardById(MainActivity host, String id, NavBridge nav) {
         View card = null;
-        // WIDGET_BIBLE is rendered as the floating top-left Liquid Glass card so full verses are readable.
-        if (WIDGET_BIBLE.equals(id)) return null;
+        if (WIDGET_BIBLE.equals(id)) {
+            if (BibleVerseWidget.isFloatingTopLeft(host)) return null;
+            card = BibleVerseWidget.createBibleWidgetCard(host);
+        }
         else if (WIDGET_PRAYER.equals(id)) card = createPrayerWidgetCard(host);
         else if (WIDGET_FOOTBALL.equals(id)) card = createFootballWidgetCard(host);
         else if (WIDGET_RELEASES.equals(id)) card = createReleasesWidgetCard(host);
@@ -1695,6 +1743,9 @@ public final class HomeDashboard {
         else if (WIDGET_NOTES.equals(id)) card = NotesCalendarWidgets.createNotesWidgetCard(host);
         else if (WIDGET_CALENDAR.equals(id)) card = NotesCalendarWidgets.createCalendarWidgetCard(host);
         else if (WIDGET_CLEANUP.equals(id)) card = createCleanupWidgetCard(host);
+        else if (WIDGET_NOW_PLAYING.equals(id)) card = NowPlayingWidget.createNowPlayingWidgetCard(host);
+        else if (WIDGET_COUNTDOWN.equals(id)) card = CountdownWidget.createCountdownWidgetCard(host);
+        else if (WIDGET_WORLD_FX.equals(id)) card = WorldClockFxWidget.createWorldClockFxWidgetCard(host);
         return card;
     }
 

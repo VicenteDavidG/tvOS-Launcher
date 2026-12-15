@@ -47,6 +47,7 @@ final class BibleVerseWidget {
     private static final String KEY_VERSE_TEXT = "bible_verse_text";
     private static final String KEY_VERSE_FETCH_TS = "bible_verse_fetch_ts";
     private static final String KEY_VERSE_STALE_RETRY = "bible_verse_stale_retry";
+    private static final String KEY_BIBLE_FLOATING_TOP_LEFT = "bible_floating_top_left";
     private static final String VERSE_URL = "https://www.bible.com/es/verse-of-the-day";
     private static final long STALE_RETRY_MS = 60L * 60L * 1000L; // 1 hour retry if CDN hadn't flipped at midnight
 
@@ -104,6 +105,14 @@ final class BibleVerseWidget {
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+    }
+
+    static boolean isFloatingTopLeft(Context c) {
+        return prefs(c).getBoolean(KEY_BIBLE_FLOATING_TOP_LEFT, false);
+    }
+
+    static void setFloatingTopLeft(Context c, boolean floating) {
+        prefs(c).edit().putBoolean(KEY_BIBLE_FLOATING_TOP_LEFT, floating).apply();
     }
 
     private static int dp(Context c, float v) {

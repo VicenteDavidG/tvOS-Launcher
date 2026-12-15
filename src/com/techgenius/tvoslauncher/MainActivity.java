@@ -1083,7 +1083,7 @@ public class MainActivity extends Activity {
             weatherCard.setVisibility(showCard ? View.VISIBLE : View.GONE);
         }
         if (classicBibleCard != null) {
-            boolean showBible = HomeDashboard.isWidgetBibleEnabled(this);
+            boolean showBible = HomeDashboard.isWidgetBibleEnabled(this) && BibleVerseWidget.isFloatingTopLeft(this);
             boolean wxVisible = weatherCard != null && weatherCard.getVisibility() == View.VISIBLE;
             if (classicBibleCard.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) classicBibleCard.getLayoutParams();

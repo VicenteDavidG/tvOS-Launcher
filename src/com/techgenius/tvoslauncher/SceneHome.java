@@ -482,7 +482,7 @@ final class SceneHome {
 
     void refreshBibleCard() {
         if (bibleCard == null) return;
-        boolean show = HomeDashboard.isWidgetBibleEnabled(host);
+        boolean show = HomeDashboard.isWidgetBibleEnabled(host) && BibleVerseWidget.isFloatingTopLeft(host);
         if (bibleCard.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bibleCard.getLayoutParams();
             int targetTop = Scenes.isSmallClockEnabled(host) ? dp(86) : dp(28);
