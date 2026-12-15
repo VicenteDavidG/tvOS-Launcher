@@ -27,6 +27,7 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
@@ -52,6 +53,19 @@ final class BibleVerseWidget {
     private static final ExecutorService IO = Ui.newIdlePool(1, 15L, "bible-io");
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean FETCHING = new AtomicBoolean(false);
+    private static final WeakHashMap<View, Runnable> FLOATING_REFRESHERS = new WeakHashMap<>();
+
+    static void refreshFloatingCards() {
+        MAIN.post(() -> {
+            for (Runnable r : new java.util.ArrayList<>(FLOATING_REFRESHERS.values())) {
+                if (r != null) {
+                    try {
+                        r.run();
+                    } catch (Throwable ignored) { }
+                }
+            }
+        });
+    }
 
     private static final Pattern META_OG_DESC_1 = Pattern.compile(
             "<meta[^>]+(?:property|name)\\s*=\\s*[\"']og:description[\"'][^>]+content\\s*=\\s*[\"']([^\"']+)[\"']",
@@ -266,6 +280,165 @@ final class BibleVerseWidget {
     // =========================================================================
     // WIDGET CARD & LIQUID GLASS MODAL
     // =========================================================================
+
+    static View createFloatingTopLeftCard(final MainActivity host) {
+        final FrameLayout card = new FrameLayout(host) {
+            @Override
+            public boolean hasOverlappingRendering() {
+                return false;
+            }
+        };
+        float r = dp(host, 18);
+        MainActivity.LiquidGlass glass = new MainActivity.LiquidGlass(
+                r, 0x5218181F, host.glassSource, host.screenW, host.screenH, host.unit).adaptive();
+        glass.lens = dp(host, 6);
+        glass.rimStrength = 0.45f;
+        card.setBackground(glass);
+        card.setFocusable(true);
+        card.setClickable(true);
+        card.setPivotX(0);
+        card.setPivotY(0);
+
+        final GradientDrawable focusRing = new GradientDrawable();
+        focusRing.setCornerRadius(r);
+        focusRing.setColor(Color.TRANSPARENT);
+        focusRing.setStroke(dp(host, 2), Color.WHITE);
+
+        card.setOnFocusChangeListener((v, has) -> {
+            glass.setLit(has);
+            v.setForeground(has ? focusRing : null);
+            v.animate()
+                    .scaleX(has ? 1.04f : 1f)
+                    .scaleY(has ? 1.04f : 1f)
+                    .translationZ(has ? dp(host, 10) : 0f)
+                    .setDuration(190)
+                    .setInterpolator(MainActivity.LIFT)
+                    .start();
+        });
+
+        LinearLayout col = new LinearLayout(host);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int padH = dp(host, 13);
+        int padV = dp(host, 10);
+        col.setPadding(padH, padV, padH, padV);
+
+        LinearLayout head = new LinearLayout(host);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+
+        View dot = new View(host);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(0xFFF59E0B);
+        dot.setBackground(dotBg);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(host, 6), dp(host, 6));
+        dotLp.setMarginEnd(dp(host, 6));
+        head.addView(dot, dotLp);
+
+        TextView titleTv = new TextView(host);
+        titleTv.setText(I18n.resourceString(host, R.string.widget_bible_title));
+        titleTv.setTextColor(0xD8FFFFFF);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        titleTv.setTypeface(Ui.font(host, "semibold"));
+        titleTv.setSingleLine(true);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView refTv = new TextView(host);
+        refTv.setTextColor(0xFFFDE68A);
+        refTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.2f);
+        refTv.setTypeface(Ui.font(host, "semibold"));
+        refTv.setSingleLine(true);
+        refTv.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(refTv);
+
+        col.addView(head, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        View divider = new View(host);
+        divider.setBackgroundColor(0x28FFFFFF);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(host, 1)));
+        divLp.topMargin = dp(host, 6);
+        divLp.bottomMargin = dp(host, 6);
+        col.addView(divider, divLp);
+
+        final TextView bodyTv = new TextView(host);
+        bodyTv.setTextColor(0xF6FFFFFF);
+        bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
+        bodyTv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        bodyTv.setLineSpacing(dp(host, 2.5f), 1.0f);
+        bodyTv.setMaxLines(16);
+        col.addView(bodyTv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        card.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final VerseData[] latestRef = new VerseData[1];
+        final Runnable applyUi = () -> {
+            VerseData v = latestRef[0];
+            if (v != null && v.isValid()) {
+                refTv.setText(v.ref.isEmpty() ? "\uD83D\uDCD6" : v.ref);
+                int len = v.text.length();
+                float sp = len <= 110 ? 11.8f : (len <= 180 ? 11.0f : (len <= 260 ? 10.2f : 9.5f));
+                bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+                bodyTv.setText("\u201C" + v.text + "\u201D");
+            } else {
+                refTv.setText("\uD83D\uDCD6");
+                bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                bodyTv.setText(I18n.resourceString(host, R.string.widget_bible_loading));
+            }
+        };
+
+        final Runnable refreshCard = () -> {
+            VerseData cached = getCachedVerse(host);
+            if (cached != null && cached.isValid()) {
+                latestRef[0] = cached;
+                applyUi.run();
+            }
+            if (needsFetch(host)) {
+                fetchVerse(host, false, data -> {
+                    if (data != null && data.isValid()) {
+                        latestRef[0] = data;
+                        applyUi.run();
+                    } else if (latestRef[0] == null) {
+                        refTv.setText("\uD83D\uDCD6");
+                        bodyTv.setText(I18n.resourceString(host, R.string.widget_bible_offline));
+                    }
+                });
+            }
+        };
+
+        final Runnable[] midnightTick = new Runnable[1];
+        midnightTick[0] = () -> {
+            refreshCard.run();
+            MAIN.removeCallbacks(midnightTick[0]);
+            MAIN.postDelayed(midnightTick[0], msUntilNextMidnight());
+        };
+        card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                FLOATING_REFRESHERS.put(card, refreshCard);
+                refreshCard.run();
+                MAIN.removeCallbacks(midnightTick[0]);
+                MAIN.postDelayed(midnightTick[0], msUntilNextMidnight());
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                MAIN.removeCallbacks(midnightTick[0]);
+            }
+        });
+
+        FLOATING_REFRESHERS.put(card, refreshCard);
+        latestRef[0] = getCachedVerse(host);
+        applyUi.run();
+        refreshCard.run();
+
+        card.setOnClickListener(v -> showBibleModal(host, latestRef[0], BibleVerseWidget::refreshFloatingCards));
+        return card;
+    }
 
     static View createBibleWidgetCard(final MainActivity host) {
         final FrameLayout card = HomeDashboard.createBaseGlassCard(host, 0xFFF59E0B);
